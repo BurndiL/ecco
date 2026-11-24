@@ -33,7 +33,7 @@ public record ASTNodeArtifactData(String name, String data) implements ArtifactD
         if (myNode.getClass() != thatNode.getClass()) return false;
         if (Objects.equals(myNode, thatNode)) return true;
 
-        //TODO: make this more accurate
+        //TODO: make this more accurate (maybe with relations?)
         Set<Object> myData = switch (myNode){
             case ASTPartDef a -> Set.of(a.getName());
             case ASTPartUsage a -> Set.of(a.getName());

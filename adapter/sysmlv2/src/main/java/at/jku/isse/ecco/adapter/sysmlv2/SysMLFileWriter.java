@@ -1,8 +1,7 @@
 package at.jku.isse.ecco.adapter.sysmlv2;
 
 import at.jku.isse.ecco.adapter.ArtifactWriter;
-import at.jku.isse.ecco.adapter.sysmlv2.viewer.SysMLCodeViewer;
-import at.jku.isse.ecco.service.listener.WriteListener;
+import at.jku.isse.ecco.adapter.WriteListener;
 import at.jku.isse.ecco.tree.Node;
 import de.monticore.ast.ASTNode;
 import de.monticore.lang.sysmlv2.SysMLv2Mill;
@@ -37,6 +36,7 @@ public class SysMLFileWriter implements ArtifactWriter<Set<Node>, Path> {
     public void removeListener(WriteListener listener) {
 
     }
+
 
     public static String getSysML(Node node) {
         return flattenTree(node, 0);

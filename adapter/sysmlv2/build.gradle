@@ -19,8 +19,6 @@ dependencies {
     //for serialization
     implementation 'com.thoughtworks.xstream:xstream:1.4.21'
 
-    //for drawing UML of sysml
-    implementation 'net.sourceforge.plantuml:plantuml:1.2026.0'
 }
 
 sourceSets.main.compileClasspath += configurations.runtimeClasspath

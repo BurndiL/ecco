@@ -2,9 +2,9 @@ package at.jku.isse.ecco.adapter.sysmlv2;
 
 import at.jku.isse.ecco.EccoException;
 import at.jku.isse.ecco.adapter.ArtifactReader;
+import at.jku.isse.ecco.adapter.ReadListener;
 import at.jku.isse.ecco.adapter.dispatch.PluginArtifactData;
 import at.jku.isse.ecco.dao.EntityFactory;
-import at.jku.isse.ecco.service.listener.ReadListener;
 import at.jku.isse.ecco.tree.Node;
 import com.google.inject.Inject;
 import com.google.inject.name.Named;
@@ -85,8 +85,15 @@ public class SysMLReader implements ArtifactReader<Path, Set<Node.Op>> {
         SysMLVisitor visitor = new SysMLVisitor(node, entityFactory);
 
         traverser.add4SysMLParts(visitor);
+        traverser.add4SysMLConstraints(visitor);
 
         tree.accept(traverser);
+
+        SysMLRelationResolver resolver = SysMLRelationResolver.fromArtifactTree(node);
+        SysMLv2Traverser relationTraverser = SysMLv2Mill.traverser();
+        relationTraverser.add4SysMLParts(resolver);
+        relationTraverser.add4SysMLConstraints(resolver);
+        tree.accept(relationTraverser);
     }
 
     @Override
@@ -103,4 +110,5 @@ public class SysMLReader implements ArtifactReader<Path, Set<Node.Op>> {
     public void removeListener(ReadListener listener) {
 
     }
+
 }

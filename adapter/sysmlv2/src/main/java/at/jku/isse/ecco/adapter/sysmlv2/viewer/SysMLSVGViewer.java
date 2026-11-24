@@ -20,6 +20,8 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.web.WebView;
 
+import java.util.concurrent.atomic.AtomicLong;
+
 /**
  * Main functionality and structure copied from {@link at.jku.isse.ecco.adapter.lilypond.view.SVGViewer SVGViewer}
  * Used to inspect
@@ -40,6 +42,7 @@ public class SysMLSVGViewer extends BorderPane implements ArtifactViewer {
     private final Button zoomInButton = new Button("+");
     private final Button zoomResetButton = new Button("Reset Zoom");
     private final HBox navigationBar;
+    private final AtomicLong renderGeneration = new AtomicLong();
 
     public SysMLSVGViewer() {
         zoomOutButton.setOnAction(e -> setZoom(this.zoom / ZOOM_STEP));
@@ -78,28 +81,40 @@ public class SysMLSVGViewer extends BorderPane implements ArtifactViewer {
     @Override
     public void showTree(Node node) {
         if (node.getArtifact().getData() instanceof PluginArtifactData) {
+            long generation = renderGeneration.incrementAndGet();
             setCursor(Cursor.WAIT);
             this.setTop(null);
             this.setCenter(new ProgressIndicator());
             this.setBackground(Background.EMPTY);
 
             Thread th = new Thread(() -> {
-                String sysMLText;
-                synchronized (SysMLModule.sysMillLock) {
-                    sysMLText = SysMLFileWriter.getSysML(node);
-                }
-                String svg = PlantUMLVisitor.getSVG(sysMLText);
-
-                Platform.runLater(() -> {
-                    if (svg != null) {
-                        this.setTop(navigationBar);
-                        this.setCenter(webView());
-                        showSVG(svg);
-                        this.setBackground(Background.EMPTY);
+                try {
+                    String sysMLText;
+                    synchronized (SysMLModule.sysMillLock) {
+                        sysMLText = SysMLFileWriter.getSysML(node);
                     }
-                    setCursor(Cursor.DEFAULT);
-                });
+                    String svg = SysML2ToolsRenderer.getSVG(sysMLText);
+
+                    Platform.runLater(() -> {
+                        if (generation == renderGeneration.get()) {
+                            this.setTop(navigationBar);
+                            this.setCenter(webView());
+                            showSVG(svg);
+                            this.setBackground(Background.EMPTY);
+                            setCursor(Cursor.DEFAULT);
+                        }
+                    });
+                } catch (RuntimeException e) {
+                    Platform.runLater(() -> {
+                        if (generation == renderGeneration.get()) {
+                            this.setCenter(new Label("SysML diagram rendering failed: " + e.getMessage()));
+                            setCursor(Cursor.DEFAULT);
+                        }
+                    });
+                }
             });
+            th.setName("sysml-svg-renderer");
+            th.setDaemon(true);
             th.start();
         }
     }

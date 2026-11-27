@@ -5,11 +5,22 @@ viewer delegates SVG generation to the standalone
 [SysML2Tools](https://github.com/demaconsulting/SysML2Tools) CLI, which supports
 nested diagrams and compartments.
 
-Install the published .NET tool (requires the .NET 10 runtime):
+Install the published .NET tool (requires the .NET 10 SDK):
 
 ```powershell
 dotnet tool install --global DemaConsulting.SysML2Tools.Tool --version 0.3.0-beta.6
 ```
+
+On Linux and macOS, run the same command in a terminal. Add the global tools
+directory to `PATH` so the viewer can find `sysml2tools`:
+
+```sh
+export PATH="$PATH:$HOME/.dotnet/tools"
+```
+
+To keep this change after restarting the terminal, add the `export` line to
+your shell's startup file (for example, `~/.bashrc` on Linux or `~/.zshrc` on
+macOS).
 
 The viewer runs `sysml2tools render --auto --format svg` for each model.
 Configure the executable if it is not on `PATH`:

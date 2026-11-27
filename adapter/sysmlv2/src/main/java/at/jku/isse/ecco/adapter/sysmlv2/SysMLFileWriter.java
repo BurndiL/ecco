@@ -43,46 +43,45 @@ public class SysMLFileWriter implements ArtifactWriter<Set<Node>, Path> {
     }
 
     private static String flattenTree(Node node, int depth) {
-        StringBuilder sb = new StringBuilder();
+        StringBuilder sysML = new StringBuilder();
         String lastPrinted = "";
         for (Node child : node.getChildren()) {
             String indent = "    ".repeat(Math.max(0, depth));
-            ASTNode astNode = (child.getArtifact() != null &&
-                    child.getArtifact().getData() instanceof ASTNodeArtifactData nodeData)
+            ASTNode astNode = child.getArtifact() != null
+                    && child.getArtifact().getData() instanceof ASTNodeArtifactData nodeData
                     ? deserialize(nodeData.data()) : null;
 
-            if (astNode != null) {
-                if (astNode.getClass().getSimpleName().contains("SysMLModel")) {
-                    sb.append(flattenTree(child, depth));
-                    continue;
-                }
+            if (astNode == null || astNode.getClass().getSimpleName().contains("SysMLModel")) {
+                sysML.append(flattenTree(child, depth));
+                continue;
+            }
 
-                String printed = SysMLv2Mill.prettyPrint(astNode, true).trim();
+            String printed = SysMLv2Mill.prettyPrint(astNode, true).trim();
+            printed = printed.split("\\r?\\n")[0].trim();
+            printed = printed.replaceAll("[{;]+\\s*$", "").trim();
+            printed = printed.replaceAll("\\(\\)(?=\\s*$)", "");
+            printed = addMissingEndpointKeywordSpacing(printed);
 
-                printed = printed.split("\\r?\\n")[0].trim();
+            if (printed.isEmpty() || printed.equals(lastPrinted)) {
+                sysML.append(flattenTree(child, depth));
+                continue;
+            }
 
-                // strip any trailing '{' or ';' because they fuck up the parsing
-                printed = printed.replaceAll("[{;]+\\s*$", "").trim();
-
-                if (printed.isEmpty() || printed.equals(lastPrinted)) {
-                    sb.append(flattenTree(child, depth));
-                    continue;
-                }
-
-                lastPrinted = printed;
-
-                if (!child.getChildren().isEmpty()) {
-                    sb.append(indent).append(printed).append(" {\n");
-                    sb.append(flattenTree(child, depth + 1));
-                    sb.append(indent).append("}\n");
-                } else {
-                    sb.append(indent).append(printed).append(";\n");
-                }
+            lastPrinted = printed;
+            if (!child.getChildren().isEmpty()) {
+                sysML.append(indent).append(printed).append(" {\n");
+                sysML.append(flattenTree(child, depth + 1));
+                sysML.append(indent).append("}\n");
             } else {
-                // Non-AST structural nodes
-                sb.append(flattenTree(child, depth));
+                sysML.append(indent).append(printed).append(";\n");
             }
         }
-        return sb.toString();
+        return sysML.toString();
+    }
+
+    private static String addMissingEndpointKeywordSpacing(String printed) {
+        return printed.replaceAll(
+                "(\\b[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+)to(?=\\s)",
+                "$1 to");
     }
 }

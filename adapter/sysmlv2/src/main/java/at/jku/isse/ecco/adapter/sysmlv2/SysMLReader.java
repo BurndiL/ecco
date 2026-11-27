@@ -88,12 +88,6 @@ public class SysMLReader implements ArtifactReader<Path, Set<Node.Op>> {
         traverser.add4SysMLConstraints(visitor);
 
         tree.accept(traverser);
-
-        SysMLRelationResolver resolver = SysMLRelationResolver.fromArtifactTree(node);
-        SysMLv2Traverser relationTraverser = SysMLv2Mill.traverser();
-        relationTraverser.add4SysMLParts(resolver);
-        relationTraverser.add4SysMLConstraints(resolver);
-        tree.accept(relationTraverser);
     }
 
     @Override

@@ -62,6 +62,52 @@ class SysMLRelationResolverTest {
         assertHasReference(dataOut, dataIn, "sysml:flow");
     }
 
+    @Test
+    void parsesInvariantExpression() throws Exception {
+        String source = """
+                package SensorSystem {
+                    constraint def ValidMeasurement {
+                        value >= 0.0
+                    }
+                }
+                """;
+
+        Optional<ASTSysMLModel> model = SysMLv2Mill.parser().parse(new StringReader(source));
+        assertTrue(model.isPresent(), "SysML invariant should parse");
+    }
+
+    @Test
+    void visitsUnnamedFlowPayloadWithoutReadingItsEmptyName() throws Exception {
+        String source = """
+                package SensorSystem {
+                    item def Measurement;
+                    port def DataPort;
+                    part def SensorNode {
+                        port dataOut : DataPort;
+                    }
+                    part def Gateway {
+                        port dataIn : DataPort;
+                    }
+                    part sensor : SensorNode;
+                    part gateway : Gateway;
+                    connection sensorToGateway connect sensor.dataOut to gateway.dataIn;
+                    flow of Measurement from sensor.dataOut to gateway.dataIn;
+                }
+                """;
+
+        Optional<ASTSysMLModel> model = SysMLv2Mill.parser().parse(new StringReader(source));
+        assertTrue(model.isPresent(), "SysML source should parse");
+
+        EntityFactory entityFactory = new SerEntityFactory();
+        Node.Op root = entityFactory.createNode();
+        new SysMLReader(entityFactory).generateEccoTree(model.orElseThrow(), root);
+
+        assertTrue(findArtifact(root, "flow usage").isPresent(),
+                "unnamed flow usage should produce an artifact");
+        assertTrue(findArtifact(root, "flow payload").isPresent(),
+                "unnamed flow payload should produce an artifact");
+    }
+
     private static Optional<Artifact.Op<?>> findArtifact(Node node, String name) {
         if (node.getArtifact() instanceof Artifact.Op<?> artifact
                 && artifact.getData() instanceof ASTNodeArtifactData data

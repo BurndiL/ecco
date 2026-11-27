@@ -10,9 +10,7 @@ package SensorSystem {
     }
     
     constraint def ValidMeasurement {
-        inv valueIsNonNegative {
-            value >= 0.0
-        }
+        value >= 0.0
     }
     
     state def SensorLifecycle {

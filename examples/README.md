@@ -11,3 +11,6 @@
 * The [*Proactive Traces Variants Example*](proactive_traces_variants) consists of two variants of a tiny C program with a VEVOS presence-condition file (a proactive feature trace), and shows what boosting does with a trace that annotates only part of a feature.
 * The [*SysML Variants Example*](sysml_variants) consists of ten SysML v2 vehicle-model variants covering independent seating, powertrain, battery, and safety features.
 * The [*SysML v2 Features Example*](sysml_features) demonstrates structural, interaction, behavioral, and analysis constructs across five progressively richer sensor-system variants.
+* The [*Advanced SysML v2 Variants Example*](sysml_advanced_variants) presents a cumulative distributed-observatory model covering specialization, payloads, interfaces, actions, states, constraints, requirements, and satisfy relationships.
+* The [*Advanced SysML v2 Combined Variants Example*](sysml_advanced_variants_combined) provides the non-cumulative eight-configuration counterpart, covering every combination of interface, behavior, and analysis features.
+* The [*SysML v2 Variant Keyword Example*](sysml_variant_keyword) demonstrates `variation` and alternative `variant` part usages in a simple vehicle model.

@@ -4,11 +4,25 @@ import at.jku.isse.ecco.artifact.ArtifactData;
 import de.monticore.ast.ASTNode;
 import de.monticore.lang.sysmlparts._ast.*;
 
+import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
-public record ASTNodeArtifactData(String name, String data) implements ArtifactData {
+public record ASTNodeArtifactData(String name, String data, String nodeIdentity, List<String> treePath)
+        implements ArtifactData {
     private static final long serialVersionUID = -5846113510938625687L;
+
+    public ASTNodeArtifactData(String name, String data) {
+        this(name, data, identityOf(data, name), List.of());
+    }
+
+    public ASTNodeArtifactData(String name, String data, List<String> treePath) {
+        this(name, data, identityOf(data, name), treePath);
+    }
+
+    public ASTNodeArtifactData {
+        nodeIdentity = nodeIdentity == null ? name : nodeIdentity;
+        treePath = treePath == null ? List.of() : List.copyOf(treePath);
+    }
 
     @Override
     public String toString() {
@@ -17,9 +31,7 @@ public record ASTNodeArtifactData(String name, String data) implements ArtifactD
 
     @Override
     public int hashCode() {
-        //TODO: make more accurate
-        ASTNode myNode = ASTSerializer.deserialize(data);
-        return Objects.hash(myNode.getClass(), name());
+        return Objects.hash(normalizedNodeIdentity(), normalizedTreePath());
     }
 
     @Override
@@ -27,31 +39,35 @@ public record ASTNodeArtifactData(String name, String data) implements ArtifactD
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         ASTNodeArtifactData that = (ASTNodeArtifactData) o;
-        if (Objects.equals(data, that.data)) return true;
-        ASTNode myNode = ASTSerializer.deserialize(data);
-        ASTNode thatNode = ASTSerializer.deserialize(that.data);
-        if (myNode.getClass() != thatNode.getClass()) return false;
-        if (Objects.equals(myNode, thatNode)) return true;
+        return Objects.equals(normalizedNodeIdentity(), that.normalizedNodeIdentity())
+                && Objects.equals(normalizedTreePath(), that.normalizedTreePath());
+    }
 
-        //TODO: make this more accurate (maybe with relations?)
-        Set<Object> myData = switch (myNode){
-            case ASTPartDef a -> Set.of(a.getName());
-            case ASTPartUsage a -> Set.of(a.getName());
-            case ASTSysMLPackage a -> Set.of(a.getName());
-            case ASTAttributeDef a -> Set.of(a.getName());
-            case ASTAttributeUsage a -> Set.of(a.getName());
-            default -> Set.of("this");
+    String treeIdentity() {
+        return normalizedNodeIdentity();
+    }
+
+    private String normalizedNodeIdentity() {
+        return nodeIdentity == null ? name : nodeIdentity;
+    }
+
+    private List<String> normalizedTreePath() {
+        return treePath == null ? List.of() : treePath;
+    }
+
+    private static String identityOf(String data, String fallback) {
+        ASTNode node = ASTSerializer.deserialize(data);
+        if (node == null) {
+            return fallback;
+        }
+        Object identity = switch (node) {
+            case ASTPartDef a -> a.getName();
+            case ASTPartUsage a -> a.getName();
+            case ASTSysMLPackage a -> a.getName();
+            case ASTAttributeDef a -> a.getName();
+            case ASTAttributeUsage a -> a.isPresentName() ? a.getName() : a.toString();
+            default -> fallback;
         };
-
-        Set<Object> thatData = switch (thatNode){
-            case ASTPartDef a -> Set.of(a.getName());
-            case ASTPartUsage a -> Set.of(a.getName());
-            case ASTSysMLPackage a -> Set.of(a.getName());
-            case ASTAttributeDef a -> Set.of(a.getName());
-            case ASTAttributeUsage a -> Set.of(a.getName());
-            default -> Set.of("that");
-        };
-
-        return Objects.equals(myData, thatData);
+        return node.getClass().getName() + ":" + identity;
     }
 }

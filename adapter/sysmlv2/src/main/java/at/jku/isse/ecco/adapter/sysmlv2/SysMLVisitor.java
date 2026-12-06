@@ -4,24 +4,38 @@ import at.jku.isse.ecco.artifact.Artifact;
 import at.jku.isse.ecco.artifact.ArtifactData;
 import at.jku.isse.ecco.dao.EntityFactory;
 import at.jku.isse.ecco.tree.Node;
-import de.monticore.ast.ASTNode;
+import de.monticore.lang.sysmlv2.SysMLv2Mill;
 import de.monticore.lang.sysmlactions._ast.*;
 import de.monticore.lang.sysmlactions._visitor.SysMLActionsVisitor2;
+import de.monticore.lang.sysmlbasis._ast.ASTAnonymousUsage;
+import de.monticore.lang.sysmlbasis._ast.ASTSysMLElement;
+import de.monticore.lang.sysmlbasis._visitor.SysMLBasisVisitor2;
+import de.monticore.lang.sysmlcases._ast.*;
+import de.monticore.lang.sysmlcases._visitor.SysMLCasesVisitor2;
+import de.monticore.lang.sysmlconnections._ast.*;
+import de.monticore.lang.sysmlconnections._visitor.SysMLConnectionsVisitor2;
 import de.monticore.lang.sysmlconstraints._ast.*;
 import de.monticore.lang.sysmlconstraints._symboltable.*;
 import de.monticore.lang.sysmlconstraints._visitor.SysMLConstraintsVisitor2;
+import de.monticore.lang.sysmlimportsandpackages._ast.*;
+import de.monticore.lang.sysmlimportsandpackages._ast.ASTSysMLPackage;
+import de.monticore.lang.sysmlimportsandpackages._visitor.SysMLImportsAndPackagesVisitor2;
+import de.monticore.lang.sysmloccurrences._ast.*;
+import de.monticore.lang.sysmloccurrences._visitor.SysMLOccurrencesVisitor2;
 import de.monticore.lang.sysmlparts._ast.*;
 import de.monticore.lang.sysmlparts._symboltable.*;
 import de.monticore.lang.sysmlparts._visitor.SysMLPartsVisitor2;
 import de.monticore.lang.sysmlstates._ast.*;
 import de.monticore.lang.sysmlstates._visitor.SysMLStatesVisitor2;
-import de.monticore.symboltable.IScope;
-import de.monticore.symboltable.IScopeSpanningSymbol;
-import de.monticore.symboltable.ISymbol;
+import de.monticore.lang.sysmlv2._visitor.SysMLv2Visitor2;
+import de.monticore.lang.sysmlviews._ast.*;
+import de.monticore.lang.sysmlviews._visitor.SysMLViewsVisitor2;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 import static at.jku.isse.ecco.adapter.sysmlv2.ASTSerializer.serialize;
 
@@ -30,23 +44,48 @@ import static at.jku.isse.ecco.adapter.sysmlv2.ASTSerializer.serialize;
  * It's Depth First.
  **/
 public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor2,
-        SysMLActionsVisitor2, SysMLStatesVisitor2 {
+        SysMLActionsVisitor2, SysMLStatesVisitor2, SysMLImportsAndPackagesVisitor2,
+        SysMLConnectionsVisitor2, SysMLOccurrencesVisitor2, SysMLv2Visitor2, SysMLBasisVisitor2,
+        SysMLCasesVisitor2, SysMLViewsVisitor2 {
 
     private Node.Op curNode;
     private final EntityFactory entityFactory;
+    private final Map<Node, String> connectionDefinitions = new IdentityHashMap<>();
 
     public SysMLVisitor(Node.Op head, EntityFactory entityFactory) {
         this.curNode = head;
         this.entityFactory = entityFactory;
     }
 
+    /**
+     * Creates artifact data containing the component name and its position in the ECCO tree.
+     *
+     * @param name the display name of the artifact
+     * @param data the serialized AST node
+     * @return artifact data identifying the node within its current scope
+     */
     private ASTNodeArtifactData createArtifactData(String name, String data) {
+        return createArtifactData(name, data, null);
+    }
+
+    /**
+     * Creates artifact data and records the identities of all ancestor nodes.
+     * The optional parent override is used for typed usages whose tree identity should refer to
+     * the connection definition rather than the immediate usage node.
+     *
+     * @param name                   the display name of the artifact
+     * @param data                   the serialized AST node
+     * @param parentIdentityOverride identity to use for the immediate parent, or {@code null}
+     * @return artifact data containing the name and recursive tree path
+     */
+    private ASTNodeArtifactData createArtifactData(String name, String data, String parentIdentityOverride) {
         List<String> treePath = new ArrayList<>();
         for (Node ancestor = curNode; ancestor != null; ancestor = ancestor.getParent()) {
             if (ancestor.getArtifact() != null) {
                 ArtifactData ancestorData = ancestor.getArtifact().getData();
                 String identity = ancestorData instanceof ASTNodeArtifactData astNodeData
-                        ? astNodeData.treeIdentity()
+                        ? ancestor == curNode && parentIdentityOverride != null
+                        ? parentIdentityOverride : astNodeData.treeIdentity()
                         : ancestorData.getClass().getName() + ":" + ancestorData;
                 treePath.add(identity);
             }
@@ -55,14 +94,57 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
         return new ASTNodeArtifactData(name, data, treePath);
     }
 
-    private void enterScope(final Artifact.Op<ArtifactData> artifact) {
+    /**
+     * Adds an artifact as a child of the current node and enters the new scope.
+     * If an equivalent child already exists, the current artifact is promoted to ordered so that
+     * multiple equivalent children can be retained.
+     *
+     * @param artifact the artifact represented by the new child scope
+     * @return the node entered as the current scope
+     */
+    private Node.Op enterScope(final Artifact.Op<ArtifactData> artifact) {
         Node.Op childNode = entityFactory.createNode(artifact);
+        if (curNode.getArtifact() != null && !curNode.getArtifact().isOrdered()
+                && curNode.getChildren().contains(childNode)) {
+            curNode.getArtifact().setOrdered(true);
+        }
         curNode.addChild(childNode);
         curNode = childNode;
+        return childNode;
     }
 
+    /**
+     * Leaves the current node scope and continues traversal in its parent scope.
+     */
     private void leaveScope() {
         curNode = curNode.getParent();
+    }
+
+    /**
+     * Adds anonymous SysML usages, such as {@code :>>} redefinitions and assigned values, to the
+     * current scope. Their target name is derived from the pretty-printed usage so it can be used
+     * as a stable artifact identity.
+     * <p>
+     * The normal AST visitor does not expose these anonymous usages as a dedicated visitor type in
+     * every relevant scope. They must therefore be captured explicitly from the container's
+     * {@link ASTSysMLElement} list; otherwise redefinitions and assigned values can be omitted from
+     * the ECCO artifact tree and are lost during checkout.
+     *
+     * @param elements child SysML elements belonging to the current scope
+     */
+    private void enterAnonymousUsages(List<? extends ASTSysMLElement> elements) {
+        for (ASTSysMLElement element : elements) {
+            if (element instanceof ASTAnonymousUsage usage) {
+                String printed = SysMLv2Mill.prettyPrint(usage, true).trim();
+                int redefinition = printed.indexOf(":>>");
+                String identity = redefinition >= 0
+                        ? printed.substring(redefinition + 3).trim().split("\\s*=", 2)[0].trim()
+                        : printed;
+                enterScope(entityFactory.createArtifact(
+                        createArtifactData("anonymous usage " + identity, serialize(usage))));
+                leaveScope();
+            }
+        }
     }
 
     //region Actions
@@ -70,6 +152,7 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
     public void visit(ASTActionDef node) {
         enterScope(entityFactory.createArtifact(
                 createArtifactData("action def " + node.getName(), serialize(node))));
+        enterAnonymousUsages(node.getSysMLElementList());
     }
 
     @Override
@@ -81,6 +164,7 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
     public void visit(ASTActionUsage node) {
         enterScope(entityFactory.createArtifact(
                 createArtifactData("action " + node.getName(), serialize(node))));
+        enterAnonymousUsages(node.getSysMLElementList());
     }
 
     @Override
@@ -89,9 +173,37 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
     }
 
     @Override
-    public void visit(ASTSysMLSuccession node) {
+    public void visit(ASTPerformActionUsage node) {
+        String identity = SysMLv2Mill.prettyPrint(node, true).trim();
         enterScope(entityFactory.createArtifact(
-                createArtifactData("action succession " + node.toString(), serialize(node))));
+                createArtifactData("perform action " + identity, serialize(node))));
+    }
+
+    @Override
+    public void endVisit(ASTPerformActionUsage node) {
+        leaveScope();
+    }
+
+    @Override
+    public void visit(ASTInlinePerformActionUsage node) {
+        String identity = SysMLv2Mill.prettyPrint(node, true).trim();
+        enterScope(entityFactory.createArtifact(
+                createArtifactData("inline perform action " + identity, serialize(node))));
+    }
+
+    @Override
+    public void endVisit(ASTInlinePerformActionUsage node) {
+        leaveScope();
+    }
+
+    @Override
+    public void visit(ASTSysMLSuccession node) {
+        String name = "succession " + node.toString();
+        if (node.isPresentSuccessionFirst()){
+            name = "first " + node.getSuccessionFirst().getMCQualifiedName()
+                    + " then " + node.getSuccessionThen().getMCQualifiedName();
+        }
+        enterScope(entityFactory.createArtifact(createArtifactData(name, serialize(node))));
     }
 
     @Override
@@ -104,7 +216,7 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
     @Override
     public void visit(ASTStateDef node) {
         enterScope(entityFactory.createArtifact(
-                createArtifactData("state def " + node.toString(), serialize(node))));
+                createArtifactData("state def " + node.getName(), serialize(node))));
     }
 
     @Override
@@ -115,7 +227,7 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
     @Override
     public void visit(ASTStateUsage node) {
         enterScope(entityFactory.createArtifact(
-                createArtifactData("state " + node.toString(), serialize(node))));
+                createArtifactData("state " + node.getName(), serialize(node))));
     }
 
     @Override
@@ -126,7 +238,7 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
     @Override
     public void visit(ASTSysMLTransition node) {
         enterScope(entityFactory.createArtifact(
-                createArtifactData("transition " + node.toString(), serialize(node))));
+                createArtifactData("transition " + node.getName(), serialize(node))));
     }
 
     @Override
@@ -143,6 +255,7 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
                 createArtifactData("part def " + node.getName(), serialize(node)));
 
         enterScope(artifact);
+        enterAnonymousUsages(node.getSysMLElementList());
     }
 
     @Override
@@ -154,9 +267,11 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
     public void visit(ASTPartUsage node) {
         // Detects: "part myCar : Car;"
         Artifact.Op<ArtifactData> artifact = entityFactory.createArtifact(
-                createArtifactData("part " + node.getName(), serialize(node)));
+                createArtifactData("part " + node.getName(), serialize(node),
+                        connectionDefinitions.get(curNode)));
 
         enterScope(artifact);
+        enterAnonymousUsages(node.getSysMLElementList());
     }
 
     @Override
@@ -171,7 +286,7 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
         // Detects: "package VehicleModel"
         Artifact.Op<ArtifactData> artifact = entityFactory.createArtifact(
                 createArtifactData("package " + node.getName(), serialize(node)));
-        
+
         enterScope(artifact);
     }
 
@@ -200,8 +315,8 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
     public void visit(ASTAttributeUsage node) {
         // Detects: "attribute batteryCapacity : ScalarValues::Real;"
         Artifact.Op<ArtifactData> artifact = entityFactory.createArtifact(
-                createArtifactData("attribute usage", serialize(node)));
-        
+                createArtifactData("attribute usage " + attributeUsageIdentity(node), serialize(node)));
+
         enterScope(artifact);
     }
 
@@ -210,6 +325,28 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
         curNode = curNode.getParent();
     }
     //endregion
+
+    /**
+     * Determines a stable identity for an attribute usage.
+     * Named attributes use their declaration name; unnamed redefinitions use the target named after
+     * {@code :>>}. Pretty-printed text is used as a fallback for usages without a direct name.
+     *
+     * @param node the attribute usage to identify
+     * @return a name or redefinition target suitable for artifact identity
+     */
+    private String attributeUsageIdentity(ASTAttributeUsage node) {
+        if (node.isPresentName()) {
+            return node.getName();
+        }
+        String printed = SysMLv2Mill.prettyPrint(node, true).trim();
+        int redefinition = printed.indexOf(":>>");
+        if (redefinition >= 0) {
+            String target = printed.substring(redefinition + 3).trim();
+            int assignment = target.indexOf('=');
+            return assignment >= 0 ? target.substring(0, assignment).trim() : target;
+        }
+        return printed;
+    }
 
     //region Constraints
 
@@ -347,7 +484,7 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
     public void visit(ASTRequirementSatisfaction node) {
         // Detects: "satisfy ReliableSampling by sensor;"
         Artifact.Op<ArtifactData> artifact = entityFactory.createArtifact(
-                createArtifactData("satisfy " + node.toString(), serialize(node)));
+                createArtifactData("satisfy " + node.getReq(), serialize(node)));
 
         enterScope(artifact);
     }
@@ -490,6 +627,7 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
                 createArtifactData("port def " + node.getName(), serialize(node)));
 
         enterScope(artifact);
+        enterAnonymousUsages(node.getSysMLElementList());
     }
 
     @Override
@@ -517,16 +655,25 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
     @Override
     public void visit(ASTConnectionUsage node) {
         // Detects: "connection sensorToGateway connect sensor.dataOut to gateway.dataIn;"
+        String definition = node.getSpecializationList().stream()
+                .flatMap(specialization -> specialization.getSuperTypesList().stream())
+                .map(type -> SysMLv2Mill.prettyPrint(type, true).trim())
+                .findFirst()
+                .orElse(null);
         Artifact.Op<ArtifactData> artifact = entityFactory.createArtifact(
                 createArtifactData("connection " + node.getName(), serialize(node)));
-
-        enterScope(artifact);
+        Node.Op connectionNode = enterScope(artifact);
+        if (definition != null) {
+            connectionDefinitions.put(connectionNode, "connection def " + definition);
+        }
+        enterAnonymousUsages(node.getSysMLElementList());
     }
 
     @Override
     public void endVisit(ASTConnectionUsage node) {
         leaveScope();
     }
+
     @Override
     public void visit(ASTConnectionDef node) {
         // Detects: "connection def Connection;"
@@ -534,6 +681,7 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
                 createArtifactData("connection def " + node.getName(), serialize(node)));
 
         enterScope(artifact);
+        enterAnonymousUsages(node.getSysMLElementList());
     }
 
     @Override
@@ -547,28 +695,32 @@ public class SysMLVisitor implements SysMLPartsVisitor2, SysMLConstraintsVisitor
         Artifact.Op<ArtifactData> artifact = entityFactory.createArtifact(
                 createArtifactData("connection " + node.getName(), serialize(node)));
 
-        enterScope(artifact);
+        String definition = node.getSpecializationList().stream()
+                .flatMap(specialization -> specialization.getSuperTypesList().stream())
+                .map(type -> SysMLv2Mill.prettyPrint(type, true).trim())
+                .findFirst()
+                .orElse(null);
+        Node.Op connectionNode = enterScope(artifact);
+        if (definition != null) {
+            connectionDefinitions.put(connectionNode, "connection def " + definition);
+        }
+        enterAnonymousUsages(node.getSysMLElementList());
     }
 
     @Override
     public void endVisit(ASTConnectionUsageProper node) {
         leaveScope();
     }
+
     //endregion
 
     //region Flows
     @Override
     public void visit(ASTFlowPayload node) {
-        // Detects: "flow of Measurement from sensor.dataOut to gateway.dataIn;"
-        Artifact.Op<ArtifactData> artifact = entityFactory.createArtifact(
-                createArtifactData("flow payload", serialize(node)));
-
-        enterScope(artifact);
     }
 
     @Override
     public void endVisit(ASTFlowPayload node) {
-        leaveScope();
     }
 
     @Override

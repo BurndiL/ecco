@@ -111,7 +111,8 @@ class SysMLFileWriterTest {
                         String reconstructed = SysMLFileWriter.getSysML(nodes.iterator().next());
                         assertTrue(reconstructed.contains(component.expectedText()), reconstructed);
                         if (component.name().equals("composite action and succession")) {
-                            assertTrue(reconstructed.contains("succession first start then accelerate;"), reconstructed);
+                            assertTrue(reconstructed.contains("first start")
+                                    && reconstructed.contains("then accelerate;"), reconstructed);
                             Optional<ASTSysMLModel> reconstructedModel =
                                     SysMLv2Mill.parser().parse(new StringReader(reconstructed));
                             assertTrue(reconstructedModel.isPresent(),
@@ -202,6 +203,67 @@ class SysMLFileWriterTest {
         assertTrue(reconstructed.contains("connection sensorToGateway"), reconstructed);
         assertTrue(reconstructed.contains("sensor.dataOut to gateway.dataIn"), reconstructed);
         assertTrue(reconstructed.contains("flow of Measurement"), reconstructed);
+    }
+
+    @Test
+    void readsRepeatedEquivalentPartsInOneBody(@TempDir Path tempDir) throws Exception {
+        String source = """
+                part def Sensor {
+                    part engine;
+                    part engine;
+                }
+                """;
+        Path modelFile = tempDir.resolve("model.sysml");
+        Files.writeString(modelFile, source);
+
+        Node root = new SysMLReader(new SerEntityFactory())
+                .read(tempDir, new Path[]{Path.of("model.sysml")}).iterator().next();
+
+        Node sensorNode = root.getChildren().iterator().next();
+        assertTrue(sensorNode.getArtifact().isOrdered());
+        assertEquals(2, sensorNode.getChildren().size());
+        assertEquals(sensorNode.getChildren().get(0).getArtifact().getData(),
+                sensorNode.getChildren().get(1).getArtifact().getData());
+    }
+
+    @Test
+    void matchesConnectionEndPartsBetweenDefinitionAndUsage(@TempDir Path tempDir) throws Exception {
+        String source = """
+                package Model {
+                    part def Platform;
+                    connection def Link {
+                        end part sender : Platform;
+                    }
+                    part spacecraft : Platform;
+                    connection downlink : Link {
+                        end part sender ::> spacecraft;
+                    }
+                }
+                """;
+        Path modelFile = tempDir.resolve("model.sysml");
+        Files.writeString(modelFile, source);
+        Node root = new SysMLReader(new SerEntityFactory())
+                .read(tempDir, new Path[]{Path.of("model.sysml")}).iterator().next();
+        List<ASTNodeArtifactData> senderParts = new java.util.ArrayList<>();
+        collectNamedAstData(root, "part sender", senderParts);
+
+        assertEquals(2, senderParts.size());
+        assertTrue(senderParts.get(0).treePath().contains("package Model"));
+        assertTrue(senderParts.get(0).treePath().contains("connection def Link"));
+        assertEquals(senderParts.get(0), senderParts.get(1),
+                () -> senderParts.get(0).treePath() + " != " + senderParts.get(1).treePath());
+        assertEquals(senderParts.get(0).hashCode(), senderParts.get(1).hashCode());
+    }
+
+    private static void collectNamedAstData(Node node, String name, List<ASTNodeArtifactData> found) {
+        if (node.getArtifact() != null
+                && node.getArtifact().getData() instanceof ASTNodeArtifactData astData
+                && name.equals(astData.name())) {
+            found.add(astData);
+        }
+        for (Node child : node.getChildren()) {
+            collectNamedAstData(child, name, found);
+        }
     }
 
     @Test

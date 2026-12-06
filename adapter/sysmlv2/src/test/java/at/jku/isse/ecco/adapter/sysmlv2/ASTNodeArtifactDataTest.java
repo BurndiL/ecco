@@ -10,13 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 class ASTNodeArtifactDataTest {
     @Test
     void nodesAreEqualByNameAndTreePath() {
-        ASTNodeArtifactData first = new ASTNodeArtifactData("part Engine", "first version", "part Engine",
+        ASTNodeArtifactData first = new ASTNodeArtifactData("part Engine", "first version",
                 List.of("file.sysml", "package Vehicle"));
-        ASTNodeArtifactData updated = new ASTNodeArtifactData("part Engine", "updated version", "part Engine",
+        ASTNodeArtifactData updated = new ASTNodeArtifactData("part Engine", "updated version",
                 List.of("file.sysml", "package Vehicle"));
-        ASTNodeArtifactData inOtherPackage = new ASTNodeArtifactData("part Engine", "first version", "part Engine",
+        ASTNodeArtifactData inOtherPackage = new ASTNodeArtifactData("part Engine", "first version",
                 List.of("file.sysml", "package Aircraft"));
-        ASTNodeArtifactData inOtherFile = new ASTNodeArtifactData("part Engine", "first version", "part Engine",
+        ASTNodeArtifactData inOtherFile = new ASTNodeArtifactData("part Engine", "first version",
                 List.of("other.sysml", "package Vehicle"));
 
         assertEquals(first, updated);

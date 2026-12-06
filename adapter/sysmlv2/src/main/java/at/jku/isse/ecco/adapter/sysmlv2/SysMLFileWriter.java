@@ -6,12 +6,13 @@ import at.jku.isse.ecco.adapter.WriteListener;
 import at.jku.isse.ecco.adapter.dispatch.PluginArtifactData;
 import at.jku.isse.ecco.tree.Node;
 import de.monticore.ast.ASTNode;
+import de.monticore.lang.sysmlimportsandpackages._ast.ASTSysMLAlias;
+import de.monticore.lang.sysmlimportsandpackages._ast.ASTSysMLImportStatement;
+import de.monticore.lang.sysmlimportsandpackages._ast.ASTSysMLPackage;
 import de.monticore.lang.sysmlv2.SysMLv2Mill;
 import de.monticore.lang.sysmlactions._ast.ASTSysMLSuccession;
+import de.monticore.lang.sysmlbasis._ast.ASTAnonymousUsage;
 import de.monticore.lang.sysmlparts._ast.ASTAttributeUsage;
-import de.monticore.lang.sysmlparts._ast.ASTSysMLAlias;
-import de.monticore.lang.sysmlparts._ast.ASTSysMLImportStatement;
-import de.monticore.lang.sysmlparts._ast.ASTSysMLPackage;
 import de.monticore.lang.sysmlstates._ast.ASTSysMLTransition;
 
 import java.io.IOException;
@@ -27,6 +28,10 @@ import java.util.regex.Pattern;
 
 import static at.jku.isse.ecco.adapter.sysmlv2.ASTSerializer.deserialize;
 
+/**
+ * Used LLM to generate Regex expressions.
+ * Most Methods are identical to other adapters.
+ */
 public class SysMLFileWriter implements ArtifactWriter<Set<Node>, Path> {
     private static final Pattern QUALIFIED_NAME = Pattern.compile(
             "(\\b(?:import|for)\\s+|:\\s*)([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+(?:\\.\\*)?)");
@@ -120,15 +125,18 @@ public class SysMLFileWriter implements ArtifactWriter<Set<Node>, Path> {
     }
 
     private static boolean hasTreeChildren(Node node, ASTNode astNode) {
-        return !node.getChildren().isEmpty()
-                && !(astNode instanceof ASTAttributeUsage
-                || astNode instanceof ASTSysMLAlias
-                || astNode instanceof ASTSysMLImportStatement);
+        return !node.getChildren().isEmpty() && !isLeafUsage(astNode);
     }
 
     private static String formatNode(ASTNode astNode, boolean hasTreeChildren) {
         String printed = SysMLv2Mill.prettyPrint(astNode, true).trim();
 
+        if (astNode instanceof ASTSysMLSuccession) {
+            printed = printed.replaceFirst("^succession\\s+", "")
+                    .replaceAll("\\s*\\{\\s*}", "")
+                    .trim();
+            return restoreQualifiedNameSeparators(printed);
+        }
         if (!hasTreeChildren && isLeafUsage(astNode)) {
             printed = printed.replaceAll("\\s*\\{\\s*}$", "");
         }
@@ -157,6 +165,7 @@ public class SysMLFileWriter implements ArtifactWriter<Set<Node>, Path> {
 
     private static boolean isLeafUsage(ASTNode astNode) {
         return astNode instanceof ASTAttributeUsage
+                || astNode instanceof ASTAnonymousUsage
                 || astNode instanceof ASTSysMLAlias
                 || astNode instanceof ASTSysMLImportStatement;
     }
@@ -170,7 +179,7 @@ public class SysMLFileWriter implements ArtifactWriter<Set<Node>, Path> {
             int depth,
             boolean hasTreeChildren) {
         if (astNode instanceof ASTSysMLSuccession succession) {
-            sysML.append(indent).append(formatSuccession(succession, printed)).append(";\n");
+                sysML.append(indent).append(printed.replaceAll("[;]+\\s*$", "")).append(";\n");
         } else if (hasTreeChildren) {
             printed = printed.replaceAll("[{;]+\\s*$", "").trim();
             sysML.append(indent).append(printed).append(" {\n");
@@ -195,23 +204,9 @@ public class SysMLFileWriter implements ArtifactWriter<Set<Node>, Path> {
         return result.toString();
     }
 
-    private static String formatSuccession(ASTSysMLSuccession succession, String printed) {
-        int firstBody = printed.indexOf('{');
-        String header = firstBody >= 0 ? printed.substring(0, firstBody).trim() : printed;
-
-        String then = SysMLv2Mill.prettyPrint(succession.getSuccessionThen(), true).trim();
-        int thenBody = then.indexOf('{');
-        if (thenBody >= 0) {
-            then = then.substring(0, thenBody).trim();
-        }
-        then = then.replaceAll("[;{}]+\\s*$", "").trim();
-
-        return header + " then " + then;
-    }
-
     private static String addMissingEndpointKeywordSpacing(String printed) {
         return printed.replaceAll(
-                "(\\b[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)+)to(?=\\s)",
+                "(\\b[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*)to(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\.)",
                 "$1 to");
     }
 

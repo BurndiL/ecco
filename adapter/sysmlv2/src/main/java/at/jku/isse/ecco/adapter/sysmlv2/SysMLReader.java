@@ -88,6 +88,9 @@ public class SysMLReader implements ArtifactReader<Path, Set<Node.Op>> {
         traverser.add4SysMLConstraints(visitor);
         traverser.add4SysMLActions(visitor);
         traverser.add4SysMLStates(visitor);
+        traverser.add4SysMLImportsAndPackages(visitor);
+        traverser.add4SysMLConnections(visitor);
+        traverser.add4SysMLOccurrences(visitor);
 
         tree.accept(traverser);
     }

@@ -1,26 +1,19 @@
 package at.jku.isse.ecco.adapter.sysmlv2;
 
 import at.jku.isse.ecco.artifact.ArtifactData;
-import de.monticore.ast.ASTNode;
-import de.monticore.lang.sysmlparts._ast.*;
 
 import java.util.List;
 import java.util.Objects;
 
-public record ASTNodeArtifactData(String name, String data, String nodeIdentity, List<String> treePath)
-        implements ArtifactData {
+public record ASTNodeArtifactData(String name, String data, List<String> treePath) implements ArtifactData {
     private static final long serialVersionUID = -5846113510938625687L;
 
     public ASTNodeArtifactData(String name, String data) {
-        this(name, data, identityOf(data, name), List.of());
-    }
-
-    public ASTNodeArtifactData(String name, String data, List<String> treePath) {
-        this(name, data, identityOf(data, name), treePath);
+        this(name, data, List.of());
     }
 
     public ASTNodeArtifactData {
-        nodeIdentity = nodeIdentity == null ? name : nodeIdentity;
+        name = name.replaceAll("\\{\\s*}", "");
         treePath = treePath == null ? List.of() : List.copyOf(treePath);
     }
 
@@ -31,7 +24,7 @@ public record ASTNodeArtifactData(String name, String data, String nodeIdentity,
 
     @Override
     public int hashCode() {
-        return Objects.hash(normalizedNodeIdentity(), normalizedTreePath());
+        return Objects.hash(name, treePath);
     }
 
     @Override
@@ -39,35 +32,10 @@ public record ASTNodeArtifactData(String name, String data, String nodeIdentity,
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         ASTNodeArtifactData that = (ASTNodeArtifactData) o;
-        return Objects.equals(normalizedNodeIdentity(), that.normalizedNodeIdentity())
-                && Objects.equals(normalizedTreePath(), that.normalizedTreePath());
+        return Objects.equals(name, that.name) && Objects.equals(treePath, that.treePath);
     }
 
     String treeIdentity() {
-        return normalizedNodeIdentity();
-    }
-
-    private String normalizedNodeIdentity() {
-        return nodeIdentity == null ? name : nodeIdentity;
-    }
-
-    private List<String> normalizedTreePath() {
-        return treePath == null ? List.of() : treePath;
-    }
-
-    private static String identityOf(String data, String fallback) {
-        ASTNode node = ASTSerializer.deserialize(data);
-        if (node == null) {
-            return fallback;
-        }
-        Object identity = switch (node) {
-            case ASTPartDef a -> a.getName();
-            case ASTPartUsage a -> a.getName();
-            case ASTSysMLPackage a -> a.getName();
-            case ASTAttributeDef a -> a.getName();
-            case ASTAttributeUsage a -> a.isPresentName() ? a.getName() : a.toString();
-            default -> fallback;
-        };
-        return node.getClass().getName() + ":" + identity;
+        return name;
     }
 }

@@ -9,8 +9,4 @@
 * The [*C Variants Example*](c_variants) consists of eight variants of a small, multi-file C program, covering every combination of three optional features.
 * The [*Markdown Docs Variants Example*](markdown_docs_variants) consists of twelve variants of a fictional CLI tool's documentation, covering nine optional features that add sections, list items, code blocks, blockquotes, and GFM table rows.
 * The [*Proactive Traces Variants Example*](proactive_traces_variants) consists of two variants of a tiny C program with a VEVOS presence-condition file (a proactive feature trace), and shows what boosting does with a trace that annotates only part of a feature.
-* The [*SysML Variants Example*](sysml_variants) consists of ten SysML v2 vehicle-model variants covering independent seating, powertrain, battery, and safety features.
-* The [*SysML v2 Features Example*](sysml_features) demonstrates structural, interaction, behavioral, and analysis constructs across five progressively richer sensor-system variants.
-* The [*Advanced SysML v2 Variants Example*](sysml_advanced_variants) presents a cumulative distributed-observatory model covering specialization, payloads, interfaces, actions, states, constraints, requirements, and satisfy relationships.
-* The [*Advanced SysML v2 Combined Variants Example*](sysml_advanced_variants_combined) provides the non-cumulative eight-configuration counterpart, covering every combination of interface, behavior, and analysis features.
-* The [*SysML v2 Variant Keyword Example*](sysml_variant_keyword) demonstrates `variation` and alternative `variant` part usages in a simple vehicle model.
+* The [*SysML Examples Collection*](sysml_examples/README.md) contains SysML v2 variant examples and complete models adapted from upstream examples.

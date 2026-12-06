@@ -34,12 +34,17 @@ When a model declares multiple views, choose one for the viewer with:
 Without a selected view, the viewer reports an error if the CLI produces more
 than one SVG. Rendering is limited to two minutes per request.
 
+## AST artifact identity
+
+`ASTNodeArtifactData` uses the AST node's `name` and `treePath` to determine
+equality. The path records the names of its ancestors from the root to its
+parent, so matching names are considered equal only when they occur in the
+same tree location. For example, nodes named `part` in different packages or
+different containing bodies are distinct, while same-named nodes under the
+same parents have the same identity.
+
 
 # TODO
-
-- Properly implement Equals() and hashCode() on ASTNodeArtifactData. 
-  - Maybe it helps taking the relations into account here too
-- Finish up SysMLVisitor
 - Figure out how to connect "variants" with Ecco and propose something 
 - Find proper test data
-- Expand Tests ⇒ one Test for each SysML Symbol
+- Make multi file models possible (imports etc)
